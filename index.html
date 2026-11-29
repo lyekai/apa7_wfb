@@ -185,7 +185,7 @@ body{background:#fff9e7;isolation:isolate} body::before{content:"";position:fixe
 #aiModal{position:fixed;inset:0;z-index:1000;background:#0f172a88;display:grid;place-items:center;padding:16px;box-sizing:border-box}
 #aiPanel{position:relative;width:min(100%,480px);max-height:90dvh;overflow:auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 12px 40px #0003;color:#1e293b;box-sizing:border-box}
 #aiClose{position:absolute;right:14px;top:12px;font-size:26px;line-height:1;padding:5px} #aiPanel h2{font-weight:bold;font-size:21px;margin:0 36px 12px 0}
-#aiFeedback{white-space:pre-wrap;overflow-wrap:anywhere;min-height:145px;background:#f1f5f9;padding:14px;border-radius:10px;line-height:1.7;font-size:15px}
+#aiFeedback{white-space:pre-wrap;overflow-wrap:anywhere;height:clamp(170px,34dvh,230px);box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;background:#f1f5f9;padding:14px;border-radius:10px;line-height:1.7;font-size:15px}
 #aiHint{display:block;width:min(100%,200px);background:#2563eb;color:white;border-radius:10px;padding:12px;margin:12px auto 0;font-weight:bold} #aiPanel button:disabled{opacity:.45;cursor:not-allowed} #aiQuota{font-size:13px;color:#64748b;margin-top:10px} 
 </style>
 </head>
@@ -421,7 +421,7 @@ body{background:#fff9e7;isolation:isolate} body::before{content:"";position:fixe
   </div>
 
   <!-- 關卡資料（獨立檔案）：必須放在引擎之前載入 -->
-<div id="aiModal" hidden><section id="aiPanel" role="dialog" aria-modal="true" aria-labelledby="aiTitle"><button id="aiClose" type="button" aria-label="關閉">×</button><h2 id="aiTitle">🤖 AI小助手</h2><div id="aiFeedback" role="status" aria-live="polite">需要一點方向嗎？我可以提供提示，但不會直接揭曉答案。</div><p id="aiQuota"></p><button id="aiHint" type="button">我需要提示！</button></section></div>
+<div id="aiModal" hidden><section id="aiPanel" role="dialog" aria-modal="true" aria-labelledby="aiTitle"><button id="aiClose" type="button" aria-label="關閉">×</button><h2 id="aiTitle">🤖 AI小助手</h2><div id="aiFeedback" tabindex="0" role="status" aria-live="polite">需要一點方向嗎？我可以提供提示，但不會直接揭曉答案。</div><p id="aiQuota"></p><button id="aiHint" type="button">我需要提示！</button></section></div>
   <script src="papers.js"></script>
 
   <script>
@@ -995,15 +995,16 @@ body{background:#fff9e7;isolation:isolate} body::before{content:"";position:fixe
     // AI 小助手：透過 Vercel API，金鑰僅存於伺服器環境變數。
     (()=>{
       const get=id=>document.getElementById(id), modal=get('aiModal'), close=get('aiClose'), hint=get('aiHint'), output=get('aiFeedback');
-      let busy=false, acknowledged=false, typing=false;
+      let busy=false, acknowledged=false, typing=false, feedbackRun=-1;
       const LIMIT=3;
       const intro='需要一點方向嗎？我可以提供提示，但不會直接揭曉答案。';
       async function typeFeedback(text){
         const chars=Array.from(text), reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        output.textContent='';
+        output.textContent='';output.scrollTop=0;
         if(reduced){output.textContent=text;return}
         for(let i=0;i<chars.length;i+=2){
           output.textContent+=chars.slice(i,i+2).join('');
+          output.scrollTop=output.scrollHeight;
           if(i+2<chars.length)await new Promise(resolve=>setTimeout(resolve,24));
         }
       }
@@ -1012,9 +1013,9 @@ body{background:#fff9e7;isolation:isolate} body::before{content:"";position:fixe
       function quota(){let q;try{q=JSON.parse(localStorage.getItem(storageKey))}catch{} return q&&q.day===date()&&Number.isInteger(q.count)&&q.count>=0?q:{day:date(),count:0}}
       function refresh(){const n=Math.max(0,LIMIT-quota().count);get('aiQuota').textContent=`今日剩餘提示：${n} / ${LIMIT}（午夜重置）`;hint.disabled=busy||(!acknowledged&&(n===0||state.gameOver||state.foundErrors.size>=5));close.disabled=busy;hint.textContent=busy?(typing?'AI 正在輸出…':'AI 正在思考…'):(acknowledged?'我知道了！':'我需要提示！');}
       function shut(){if(!busy){modal.hidden=true;get('aiOpen').focus()}}
-      get('aiOpen').onclick=()=>{if(state.gameOver||busy)return;acknowledged=false;output.textContent=intro;modal.hidden=false;refresh();close.focus()};
+      get('aiOpen').onclick=()=>{if(state.gameOver||busy)return;acknowledged=false;if(feedbackRun!==runId){output.textContent=intro;output.scrollTop=0;feedbackRun=runId;}modal.hidden=false;refresh();close.focus()};
       close.onclick=shut;
-      document.addEventListener('keydown',e=>{if(!modal.hidden){e.stopImmediatePropagation();if(e.key==='Escape'){e.preventDefault();shut()}else if(e.key==='Tab'){const nodes=[...modal.querySelectorAll('button:not(:disabled),input:not(:disabled)')].filter(n=>n.offsetWidth);if(nodes.length){const i=nodes.indexOf(document.activeElement);if((e.shiftKey&&i<=0)||(!e.shiftKey&&i===nodes.length-1)){e.preventDefault();nodes[e.shiftKey?nodes.length-1:0].focus()}}}}},true);
+      document.addEventListener('keydown',e=>{if(!modal.hidden){e.stopImmediatePropagation();if(e.key==='Escape'){e.preventDefault();shut()}else if(e.key==='Tab'){const nodes=[...modal.querySelectorAll('button:not(:disabled),input:not(:disabled),#aiFeedback')].filter(n=>n.offsetWidth);if(nodes.length){const i=nodes.indexOf(document.activeElement);if((e.shiftKey&&i<=0)||(!e.shiftKey&&i===nodes.length-1)){e.preventDefault();nodes[e.shiftKey?nodes.length-1:0].focus()}}}}},true);
       hint.onclick=async()=>{
         if(busy||state.gameOver||modal.hidden)return;
         if(acknowledged){shut();return}
@@ -1022,7 +1023,7 @@ body{background:#fff9e7;isolation:isolate} body::before{content:"";position:fixe
         const paper=PAPERS_DATA[state.currentLevelIdx], remaining=Object.entries(paper.errors).filter(([id])=>!state.foundErrors.has(id));if(!remaining.length){refresh();return}
         const [,err]=remaining[Math.floor(Math.random()*remaining.length)];
         try{localStorage.setItem(storageKey,JSON.stringify(q))}catch{output.textContent='瀏覽器無法儲存每日次數，請允許本機儲存後再試。';return}
-        busy=true;refresh();output.textContent='AI 正在整理適合你的提示，請稍候…';
+        busy=true;refresh();output.textContent='AI 正在整理適合你的提示，請稍候…';output.scrollTop=0;
         const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),60000);
         try{
           const resp=await fetch('/api/ai-hint',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({error:err,lang:paper.lang}),signal:controller.signal});
